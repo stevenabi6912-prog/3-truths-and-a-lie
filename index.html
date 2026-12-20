@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>3 Truths and a Lie — Operator</title>
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body class="op">
+<div class="wrap">
+  <div class="top">
+    <h1>3 Truths and a Lie <small>Operator</small></h1>
+    <span id="conn">Presentation screen not open</span>
+    <button class="btn primary" data-act="display">Open presentation screen</button>
+    <button class="btn" data-act="bank">Round bank</button>
+    <button class="btn" data-act="settings">Settings</button>
+  </div>
+
+  <div id="scores"></div>
+
+  <div id="panel">
+    <h2 id="rlabel"></h2>
+    <div id="msg"></div>
+    <div class="ctl" id="ctl"></div>
+  </div>
+
+  <div id="items"></div>
+
+  <div class="hints">
+    <span><kbd>Space</kbd> reveal / next</span>
+    <span><kbd>1</kbd> <kbd>2</kbd> buzzers</span>
+    <span><kbd>A</kbd>–<kbd>D</kbd> team's answer</span>
+    <span><kbd>X</kbd> no answer</span>
+    <span><kbd>P</kbd> pass</span>
+    <span><kbd>Z</kbd> undo</span>
+    <span style="flex:1"></span>
+    <button class="btn" data-act="undo">Undo</button>
+    <button class="btn danger" data-act="end">End game</button>
+  </div>
+</div>
+
+<dialog id="settingsDlg">
+  <h3>Settings</h3>
+  <div class="form" id="setForm">
+    <div class="row two"><label>Team 1 name<input type="text" data-set="t0name"></label><label>Color<input type="color" data-set="t0color"></label></div>
+    <div class="row two"><label>Team 2 name<input type="text" data-set="t1name"></label><label>Color<input type="color" data-set="t1color"></label></div>
+    <label>Rounds per game<input type="number" min="1" max="50" data-set="rounds"></label>
+    <label>Seconds to answer after buzzing in<input type="number" min="0" max="60" data-set="timer"></label>
+    <label>Seconds for the second team (0 = no timer)<input type="number" min="0" max="60" data-set="stealTimer"></label>
+    <label class="chk"><input type="checkbox" data-set="doubleFinal"> Final round is worth double (±200)</label>
+    <label class="chk"><input type="checkbox" data-set="tiebreak"> Sudden-death tiebreaker if tied</label>
+    <label class="chk"><input type="checkbox" data-set="sound"> Sound effects on the presentation screen</label>
+    <div class="row">
+      <button class="btn" data-act="resetUsed">Reset "already played" history</button>
+      <span id="usedInfo" style="font-size:13px;opacity:.7"></span>
+    </div>
+    <div class="row" style="justify-content:flex-end"><button class="btn primary" data-act="closeSettings">Done</button></div>
+  </div>
+</dialog>
+
+<dialog id="bankDlg">
+  <h3>Round bank</h3>
+  <div class="bank">
+    <div class="form" style="grid-template-rows:auto 1fr auto;min-height:0">
+      <input type="search" id="bq" placeholder="Search rounds…">
+      <div class="blist" id="blist"></div>
+      <div class="row">
+        <button class="btn" data-act="bnew">+ New round</button>
+        <button class="btn" data-act="bexport">Export</button>
+        <button class="btn" data-act="bimport">Import</button>
+        <input type="file" id="bfile" accept="application/json" hidden>
+      </div>
+    </div>
+    <div class="bform form" id="bform"></div>
+  </div>
+  <div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn primary" data-act="closeBank">Done</button></div>
+</dialog>
+
+<script src="js/shared.js"></script>
+<script src="data/rounds-1.js"></script>
+<script src="data/rounds-2.js"></script>
+<script src="data/rounds-3.js"></script>
+<script src="data/rounds-4.js"></script>
+<script src="js/operator.js"></script>
+</body>
+</html>
