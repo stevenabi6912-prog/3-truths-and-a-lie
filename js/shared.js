@@ -1,6 +1,6 @@
 /* Shared by the operator screen (index.html) and the presentation screen (display.html). */
 const TTL = {
-  K: { state: 'ttl3.state', bank: 'ttl3.bank', used: 'ttl3.used' },
+  K: { state: 'ttl3.state', bank: 'ttl3.bank', next: 'ttl3.game' },
   chan: new BroadcastChannel('ttl3'),
 
   get(k, d) {

@@ -21,22 +21,48 @@
     for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
     return a;
   }
-  const used = () => TTL.get(TTL.K.used, []);
-  function markUsed(id) { const u = used(); if (!u.includes(id)) { u.push(id); TTL.set(TTL.K.used, u); } }
   function playable() { return TTL.bank().filter(r => !r.off); }
 
-  /* Draw rounds that have not been played yet; start over once the bank runs out. */
-  function drawIds(n, exclude) {
-    const all = playable().map(r => r.id).filter(id => !(exclude || []).includes(id));
-    let avail = all.filter(id => !used().includes(id));
-    if (avail.length < n) { TTL.set(TTL.K.used, []); avail = all; }
-    return shuffle(avail).slice(0, n);
+  /* Games are fixed, numbered sets of rounds that are the same on every computer:
+     game N always plays the same rounds, so playing the games in order never
+     repeats one. Ten rounds are held back for tiebreakers and substitutes. */
+  const RESERVE = 10;
+  function seeded(n) {
+    let s = 20261220;
+    const a = Array.from({ length: n }, (_, i) => i + 1);
+    const rnd = () => {
+      s = (s + 0x6D2B79F5) | 0;
+      let t = Math.imul(s ^ (s >>> 15), 1 | s);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+    for (let i = n - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+    return a;
+  }
+  function deck() {
+    const order = seeded((window.TTL_ROUNDS || []).length), b = TTL.bankStore();
+    return { reserve: order.slice(0, RESERVE), main: order.slice(RESERVE).concat(b.custom.map(r => r.id)), off: b.off };
+  }
+  function gameCount() { return Math.max(1, Math.ceil(deck().main.length / S.settings.rounds)); }
+  function nextGame() { return Math.min(gameCount(), Math.max(1, +TTL.get(TTL.K.next, 1) || 1)); }
+  function spare(num, k, taken) {
+    const d = deck(), ok = id => !d.off.includes(id) && !taken.includes(id);
+    let pool = d.reserve.filter(ok);
+    if (!pool.length) pool = d.main.filter(ok);
+    return pool.length ? pool[(num - 1 + k) % pool.length] : null;
+  }
+  function takeSpare() { const g = S.game, k = g.spares || 0; g.spares = k + 1; return spare(g.num || 1, k, g.ids); }
+  function gameIds(num) {
+    const d = deck(), n = S.settings.rounds;
+    const ids = d.main.slice((num - 1) * n, num * n).filter(id => !d.off.includes(id));
+    for (let k = 0; ids.length < n; k++) { const id = spare(num, k, ids); if (id == null) break; ids.push(id); }
+    return shuffle(ids);
   }
 
   function loadRound() {
     const g = S.game;
     let r = TTL.bank().find(x => x.id === g.ids[g.idx]);
-    if (!r) { g.ids[g.idx] = drawIds(1, g.ids)[0]; r = TTL.bank().find(x => x.id === g.ids[g.idx]); }
+    if (!r) { g.ids[g.idx] = takeSpare(); r = TTL.bank().find(x => x.id === g.ids[g.idx]); }
     const items = shuffle([
       ...r.truths.map(t => ({ text: t.text, ref: t.ref, lie: false })),
       { text: r.lie.text, note: r.lie.note, lie: true }
@@ -66,14 +92,19 @@
       if (playable().length < 1) { alert('The round bank is empty.'); return; }
       commit(() => {
         S.teams.forEach(t => { t.score = 0; });
-        const ids = drawIds(S.settings.rounds);
-        S.game = { ids, idx: 0, total: ids.length, tiebreak: false };
+        const box = $('#gnum');
+        const num = Math.min(gameCount(), Math.max(1, +(box ? box.value : nextGame()) || 1));
+        const ids = gameIds(num);
+        S.game = { num, ids, idx: 0, total: ids.length, tiebreak: false, spares: 0 };
         loadRound(); fx('start');
       });
     },
     reveal() {
       if (S.phase !== 'ready') return;
-      commit(() => { S.phase = 'open'; markUsed(S.round.id); fx('reveal'); });
+      commit(() => {
+        S.phase = 'open'; fx('reveal');
+        if (S.game.idx === 0 && S.game.num) TTL.set(TTL.K.next, S.game.num % gameCount() + 1);
+      });
     },
     buzz(t) {
       if (S.phase !== 'open') return;
@@ -109,7 +140,7 @@
         const g = S.game, tied = S.teams[0].score === S.teams[1].score;
         if (g.idx + 1 < g.ids.length) { g.idx++; loadRound(); fx('next'); }
         else if (S.settings.tiebreak && tied) {
-          g.tiebreak = true; g.ids.push(drawIds(1, g.ids)[0]); g.idx++; loadRound(); fx('next');
+          g.tiebreak = true; g.ids.push(takeSpare()); g.idx++; loadRound(); fx('next');
         } else { S.phase = 'final'; S.round = null; fx('win'); }
       });
     },
@@ -128,18 +159,23 @@
     display() { window.open('display.html', 'ttl_display', 'width=1280,height=720'); },
     settings() { fillSettings(); $('#settingsDlg').showModal(); },
     closeSettings() { $('#settingsDlg').close(); },
-    resetUsed() { TTL.set(TTL.K.used, []); fillSettings(); render(); },
     bank() { bankSel = null; bankRender(); $('#bankDlg').showModal(); },
     closeBank() { $('#bankDlg').close(); render(); },
     bnew() { bankSel = 'new'; bankRender(); },
     bexport() {
-      const blob = new Blob([JSON.stringify({ bank: TTL.bankStore(), used: used() }, null, 2)], { type: 'application/json' });
+      const blob = new Blob([JSON.stringify({ bank: TTL.bankStore(), nextGame: nextGame() }, null, 2)], { type: 'application/json' });
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob); a.download = '3-truths-round-bank.json'; a.click();
     },
     bimport() { $('#bfile').click(); },
     primary() { if (S.phase === 'ready') A.reveal(); else if (S.phase === 'result') A.next(); }
   };
+
+  function startCtl(text) {
+    return `<label style="display:flex;align-items:center;gap:8px">Game number
+      <input id="gnum" type="number" min="1" max="${gameCount()}" value="${nextGame()}" style="width:80px;font:inherit;padding:8px;border-radius:8px;border:1px solid #36405f;background:#0f1424;color:inherit"></label>
+      <button class="btn big primary" data-act="start">${text}</button>`;
+  }
 
   /* ── main render ── */
   function render() {
@@ -154,14 +190,13 @@
 
     let label = 'No game in progress', msg = '', ctl = '';
     if (g && r) {
-      label = g.tiebreak ? `Sudden-death tiebreaker · ±${r.value}` :
-        `Round ${g.idx + 1} of ${g.total} · ±${r.value}${r.value > 100 ? ' (double points)' : ''}`;
+      label = (g.num ? `Game ${g.num} · ` : '') + (g.tiebreak ? `Sudden-death tiebreaker · ±${r.value}` :
+        `Round ${g.idx + 1} of ${g.total} · ±${r.value}${r.value > 100 ? ' (double points)' : ''}`);
     }
     const nm = i => `<span style="color:${esc(S.teams[i].color)}">${esc(S.teams[i].name)}</span>`;
     if (p === 'idle') {
-      const all = playable().length, left = playable().filter(x => !used().includes(x.id)).length;
-      msg = `Ready when you are. ${all} rounds in the bank, ${left} not yet played.`;
-      ctl = `<button class="btn big primary" data-act="start">Start game</button>`;
+      msg = `Game ${nextGame()} of ${gameCount()} is up next.`;
+      ctl = startCtl('Start game') + `<span style="flex-basis:100%;font-size:13px;opacity:.7">Each game number is a fixed set of rounds, the same on every computer. Play the games in order and no round repeats. On a new computer, type the number you are up to.</span>`;
     } else if (p === 'ready') {
       msg = 'The four statements are hidden. Reveal them when the teams are ready.';
       ctl = `<button class="btn big primary" data-act="reveal">Reveal <kbd>Space</kbd></button>`;
@@ -185,7 +220,7 @@
     } else if (p === 'final') {
       const [a, b] = S.teams;
       msg = a.score === b.score ? 'Game over — it is a tie.' : `Game over — ${nm(a.score > b.score ? 0 : 1)} wins!`;
-      ctl = `<button class="btn big primary" data-act="start">New game</button>`;
+      ctl = startCtl('New game');
     }
     $('#rlabel').textContent = label;
     $('#msg').innerHTML = msg;
@@ -235,8 +270,6 @@
       const v = setMap[el.dataset.set][0]();
       if (el.type === 'checkbox') el.checked = !!v; else el.value = v;
     });
-    const all = playable().length, u = playable().filter(x => used().includes(x.id)).length;
-    $('#usedInfo').textContent = `${u} of ${all} rounds played so far.`;
   }
   $('#setForm').addEventListener('change', e => {
     const el = e.target, k = el.dataset && el.dataset.set;
@@ -247,11 +280,11 @@
   /* ── round bank editor ── */
   let bankSel = null;
   function bankRender() {
-    const q = $('#bq').value.trim().toLowerCase(), u = used(), all = TTL.bank();
+    const q = $('#bq').value.trim().toLowerCase(), all = TTL.bank();
     const hit = r => !q || [r.lie.text, r.lie.note, ...r.truths.map(t => t.text + ' ' + t.ref)].join(' ').toLowerCase().includes(q);
     $('#blist').innerHTML = all.filter(hit).map(r => `
       <button class="brow${String(r.id) === String(bankSel) ? ' sel' : ''}" data-act="bsel" data-id="${esc(r.id)}">
-        <b>${r.custom ? 'Custom' : '#' + r.id}</b>${r.edited ? '<span class="tag">edited</span>' : ''}${r.off ? '<span class="tag">off</span>' : ''}${u.includes(r.id) ? '<span class="tag">played</span>' : ''}
+        <b>${r.custom ? 'Custom' : '#' + r.id}</b>${r.edited ? '<span class="tag">edited</span>' : ''}${r.off ? '<span class="tag">off</span>' : ''}
         <br>${esc(r.lie.text)}</button>`).join('') || '<div style="padding:12px;opacity:.6">No rounds match.</div>';
     const r = bankSel === 'new' ? { id: 'new', truths: [{}, {}, {}], lie: {} } : all.find(x => String(x.id) === String(bankSel));
     if (!r) { $('#bform').innerHTML = '<p style="opacity:.7">Pick a round on the left to reword it, or add your own. Your changes are saved in this browser — use Export to back them up or move them to another computer.</p>'; return; }
@@ -296,7 +329,7 @@
         const d = JSON.parse(txt);
         if (!d.bank) throw new Error('missing');
         TTL.set(TTL.K.bank, d.bank);
-        if (Array.isArray(d.used)) TTL.set(TTL.K.used, d.used);
+        if (+d.nextGame > 0) TTL.set(TTL.K.next, +d.nextGame);
         bankRender();
       } catch (err) { alert('That file is not a round-bank export.'); }
       e.target.value = '';

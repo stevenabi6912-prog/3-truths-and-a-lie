@@ -44,16 +44,12 @@
   <div class="form" id="setForm">
     <div class="row two"><label>Team 1 name<input type="text" data-set="t0name"></label><label>Color<input type="color" data-set="t0color"></label></div>
     <div class="row two"><label>Team 2 name<input type="text" data-set="t1name"></label><label>Color<input type="color" data-set="t1color"></label></div>
-    <label>Rounds per game<input type="number" min="1" max="50" data-set="rounds"></label>
+    <label>Rounds per game (changing this renumbers the games)<input type="number" min="1" max="50" data-set="rounds"></label>
     <label>Seconds to answer after buzzing in<input type="number" min="0" max="60" data-set="timer"></label>
     <label>Seconds for the second team (0 = no timer)<input type="number" min="0" max="60" data-set="stealTimer"></label>
     <label class="chk"><input type="checkbox" data-set="doubleFinal"> Final round is worth double (±200)</label>
     <label class="chk"><input type="checkbox" data-set="tiebreak"> Sudden-death tiebreaker if tied</label>
     <label class="chk"><input type="checkbox" data-set="sound"> Sound effects on the presentation screen</label>
-    <div class="row">
-      <button class="btn" data-act="resetUsed">Reset "already played" history</button>
-      <span id="usedInfo" style="font-size:13px;opacity:.7"></span>
-    </div>
     <div class="row" style="justify-content:flex-end"><button class="btn primary" data-act="closeSettings">Done</button></div>
   </div>
 </dialog>
