@@ -5,9 +5,11 @@
   const esc = TTL.esc;
   let S = null, lastFx = null, timeFired = null, lastTick = null;
 
+  const teams = () => TTL.playing(S);
   function teamBox(i) {
-    const t = S.teams[i], on = S.round && S.round.active === i;
-    return `<div class="team t${i}${on ? ' on' : ''}" style="--c:${esc(t.color)}">
+    const t = S.teams[i], on = S.round && S.round.active === i, g = S.game;
+    const out = S.phase !== 'final' && g && g.tiebreak && g.tb && !g.tb.includes(i);
+    return `<div class="team t${i}${on ? ' on' : ''}${out ? ' out' : ''}" style="--c:${esc(t.color)}">
       <div class="tn">${esc(t.name)}</div><div class="ts">${t.score}</div></div>`;
   }
 
@@ -24,6 +26,7 @@
     const tm = i => `class="status tm" style="--c:${esc(S.teams[i].color)}"`;
     if (p === 'ready') return `<footer class="status">Get ready…</footer>`;
     if (p === 'open') return `<footer class="status live">Which one is the lie? Buzz in!</footer>`;
+    if (p === 'reopen') return `<footer class="status live">${esc(S.teams[r.first].name)} was wrong — buzz in to steal!</footer>`;
     if (p === 'answering') return `<footer ${tm(r.active)}><span>${esc(S.teams[r.active].name)} — which is the lie?</span><span id="timer"></span></footer>`;
     if (p === 'steal') return `<footer ${tm(r.active)}><span>${esc(S.teams[r.active].name)} — your chance to steal!</span><span id="timer"></span></footer>`;
     if (p === 'result') {
@@ -62,14 +65,18 @@
         <p>Three things Jesus said or did. One that Scripture never records. Can you find the lie?</p></section>`;
       return;
     }
-    const head = (label, cls) => `<header class="bar">${teamBox(0)}<div class="mid">
-      <div class="logo">3 Truths <i>and a</i> Lie</div><div class="rlabel ${cls}">${esc(label)}</div></div>${teamBox(1)}</header>`;
+    const T = teams(), n = T.length;
+    const mid = (label, cls) => `<div class="mid"><div class="logo">3 Truths <i>and a</i> Lie</div><div class="rlabel ${cls}">${esc(label)}</div></div>`;
+    /* Two teams sit either side of the title; three or more go in a row beneath it. */
+    const head = (label, cls) => n === 2 ? `<header class="bar">${teamBox(0)}${mid(label, cls)}${teamBox(1)}</header>` :
+      `<header class="bar many" style="--n:${n}">${mid(label, cls)}<div class="strip">${T.map((t, i) => teamBox(i)).join('')}</div></header>`;
     if (S.phase === 'final') {
-      const [a, b] = S.teams;
-      const w = a.score === b.score ? null : (a.score > b.score ? a : b);
-      app.innerHTML = head('Final score', '') + `<section class="final" style="--c:${esc(w ? w.color : '#f6c85a')}">
-        <h2>${w ? 'Winner' : 'It is a tie'}</h2><h1>${esc(w ? w.name : 'Well played!')}</h1>
-        <div class="fs"><div>${esc(a.name)}<b>${a.score}</b></div><div>${esc(b.name)}<b>${b.score}</b></div></div></section>` + confetti();
+      const L = TTL.leaders(S), w = L.length === 1 ? T[L[0]] : null;
+      const tie = n === 2 ? 'Well played!' : L.map(i => T[i].name).join(' & ');
+      const rank = T.slice().sort((a, b) => b.score - a.score);
+      app.innerHTML = head('Final score', '') + `<section class="final${w ? '' : ' tie'}" style="--c:${esc(w ? w.color : '#f6c85a')};--n:${n};--cols:${n > 5 ? Math.ceil(n / 2) : n}">
+        <h2>${w ? 'Winner' : 'It is a tie'}</h2><h1>${esc(w ? w.name : tie)}</h1>
+        <div class="fs">${rank.map(t => `<div>${esc(t.name)}<b>${t.score}</b></div>`).join('')}</div></section>` + confetti();
       return;
     }
     const [label, cls] = roundLabel();
@@ -124,11 +131,13 @@
   document.addEventListener('click', unlock);
   document.addEventListener('keydown', e => {
     unlock();
-    if (e.key === '1' || e.key === '2') TTL.chan.postMessage({ type: 'buzz', team: e.key === '1' ? 0 : 1 });
-    else if (e.key === 'f' || e.key === 'F') {
+    if (e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
+    const k = e.key.toLowerCase();
+    if (k === 'f') {
       if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen();
-    } else if ([' ', 'a', 'b', 'c', 'd', 'x', 'p', 'z'].includes(e.key.toLowerCase())) {
-      TTL.chan.postMessage({ type: 'key', key: e.key.toLowerCase() });
+    } else if (k.length === 1) {
+      if (k === ' ') e.preventDefault();
+      TTL.chan.postMessage({ type: 'key', key: k }); /* buzzers and operator keys both go to the operator screen */
     }
   });
 

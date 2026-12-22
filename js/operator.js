@@ -5,6 +5,14 @@
   const D = TTL.defaultState();
   let S = TTL.get(TTL.K.state, null) || D;
   S.settings = { ...D.settings, ...(S.settings || {}) };
+  S.settings.teams = Math.max(2, Math.min(10, +S.settings.teams || 2));
+  S.teams = D.teams.map((d, i) => ({ ...d, ...((S.teams || [])[i] || {}) }));
+  const N = () => S.settings.teams;
+  const playing = () => TTL.playing(S);
+  const tried = () => (S.round && S.round.tried) || [];
+  /* In a tiebreaker only the teams tied for the lead may buzz. */
+  const canBuzz = t => t >= 0 && t < N() && !tried().includes(t) && !(S.game && S.game.tiebreak && S.game.tb && !S.game.tb.includes(t));
+  const RESERVED = [' ', 'a', 'b', 'c', 'd', 'x', 'p', 'z', 'f'];
   if (!S.fx) S.fx = { id: 0, name: '' };
   const hist = [];
   let lastPing = 0;
@@ -70,7 +78,7 @@
     const isFinal = !g.tiebreak && g.idx === g.total - 1;
     S.round = {
       id: r.id, items, value: (S.settings.doubleFinal && isFinal && g.total > 1) ? 200 : 100,
-      eliminated: [], active: null, first: null, timerEnds: null, timerLen: 0, winner: null
+      eliminated: [], active: null, first: null, tried: [], timerEnds: null, timerLen: 0, winner: null
     };
     S.phase = 'ready';
   }
@@ -80,7 +88,8 @@
   }
   function miss() {
     const r = S.round;
-    if (S.phase === 'answering') { S.phase = 'steal'; r.active = 1 - r.first; setTimer(S.settings.stealTimer); }
+    if (S.phase === 'answering' && N() === 2) { S.phase = 'steal'; r.active = 1 - r.first; r.tried = [0, 1]; setTimer(S.settings.stealTimer); }
+    else if (S.phase === 'answering') { S.phase = 'reopen'; r.active = null; r.timerEnds = null; } /* 3+ teams: the rest buzz to steal */
     else { S.phase = 'result'; r.active = null; r.timerEnds = null; }
     fx('wrong');
   }
@@ -107,8 +116,12 @@
       });
     },
     buzz(t) {
-      if (S.phase !== 'open') return;
-      commit(() => { S.phase = 'answering'; S.round.active = t; S.round.first = t; setTimer(S.settings.timer); fx('buzz' + t); });
+      if (!canBuzz(t)) return;
+      if (S.phase === 'open') {
+        commit(() => { S.phase = 'answering'; S.round.active = t; S.round.first = t; S.round.tried = [t]; setTimer(S.settings.timer); fx('buzz' + t); });
+      } else if (S.phase === 'reopen') {
+        commit(() => { S.phase = 'steal'; S.round.active = t; S.round.tried = tried().concat(t); setTimer(S.settings.stealTimer); fx('buzz' + t); });
+      }
     },
     pick(i) {
       if (!['answering', 'steal'].includes(S.phase) || S.round.eliminated.includes(i)) return;
@@ -127,20 +140,20 @@
       commit(() => { S.teams[S.round.active].score -= S.round.value; miss(); });
     },
     pass() {
-      if (S.phase !== 'steal') return;
+      if (S.phase !== 'steal' || N() > 2) return;
       commit(() => { S.round.active = null; S.round.timerEnds = null; S.phase = 'result'; fx('lie'); });
     },
     skip() {
-      if (S.phase !== 'open') return;
-      commit(() => { S.phase = 'result'; fx('lie'); });
+      if (S.phase !== 'open' && S.phase !== 'reopen') return;
+      commit(() => { S.phase = 'result'; S.round.active = null; fx('lie'); });
     },
     next() {
       if (S.phase !== 'result') return;
       commit(() => {
-        const g = S.game, tied = S.teams[0].score === S.teams[1].score;
+        const g = S.game, tied = TTL.leaders(S).length > 1;
         if (g.idx + 1 < g.ids.length) { g.idx++; loadRound(); fx('next'); }
         else if (S.settings.tiebreak && tied) {
-          g.tiebreak = true; g.ids.push(takeSpare()); g.idx++; loadRound(); fx('next');
+          g.tiebreak = true; g.tb = TTL.leaders(S); g.ids.push(takeSpare()); g.idx++; loadRound(); fx('next');
         } else { S.phase = 'final'; S.round = null; fx('win'); }
       });
     },
@@ -171,6 +184,10 @@
     primary() { if (S.phase === 'ready') A.reveal(); else if (S.phase === 'result') A.next(); }
   };
 
+  function buzzBtns() {
+    return playing().map((t, i) => !canBuzz(i) ? '' :
+      `<button class="btn" data-act="buzz" data-t="${i}" style="border-left:6px solid ${esc(t.color)}">${esc(t.name)} buzzed <kbd>${esc(t.key)}</kbd></button>`).join('');
+  }
   function startCtl(text) {
     return `<label style="display:flex;align-items:center;gap:8px">Game number
       <input id="gnum" type="number" min="1" max="${gameCount()}" value="${nextGame()}" style="width:80px;font:inherit;padding:8px;border-radius:8px;border:1px solid #36405f;background:#0f1424;color:inherit"></label>
@@ -180,9 +197,11 @@
   /* ── main render ── */
   function render() {
     const r = S.round, g = S.game, p = S.phase;
-    $('#scores').innerHTML = S.teams.map((t, i) => `
+    $('#scores').className = N() > 2 ? 'many' : '';
+    $('#bzhint').innerHTML = playing().map(t => `<kbd>${esc(t.key)}</kbd>`).join(' ') + ' buzzers';
+    $('#scores').innerHTML = playing().map((t, i) => `
       <div class="tcard${r && r.active === i ? ' on' : ''}" style="--c:${esc(t.color)}">
-        <div class="tname">${esc(t.name)} <kbd>${i + 1}</kbd></div>
+        <div class="tname">${esc(t.name)} <kbd>${esc(t.key)}</kbd></div>
         <div class="tscore">${t.score}</div>
         <div class="tadj"><button class="btn" data-act="adj" data-t="${i}" data-d="100">+100</button>
         <button class="btn" data-act="adj" data-t="${i}" data-d="-100">−100</button></div>
@@ -190,7 +209,7 @@
 
     let label = 'No game in progress', msg = '', ctl = '';
     if (g && r) {
-      label = (g.num ? `Game ${g.num} · ` : '') + (g.tiebreak ? `Sudden-death tiebreaker · ±${r.value}` :
+      label = (g.num ? `Game ${g.num} · ` : '') + (g.tiebreak ? `Sudden-death tiebreaker${g.tb && g.tb.length < N() ? ' (tied teams only)' : ''} · ±${r.value}` :
         `Round ${g.idx + 1} of ${g.total} · ±${r.value}${r.value > 100 ? ' (double points)' : ''}`);
     }
     const nm = i => `<span style="color:${esc(S.teams[i].color)}">${esc(S.teams[i].name)}</span>`;
@@ -201,25 +220,26 @@
       msg = 'The four statements are hidden. Reveal them when the teams are ready.';
       ctl = `<button class="btn big primary" data-act="reveal">Reveal <kbd>Space</kbd></button>`;
     } else if (p === 'open') {
-      msg = 'Buzzers are live — waiting for 1 or 2…';
-      ctl = `<button class="btn" data-act="buzz" data-t="0">${esc(S.teams[0].name)} buzzed <kbd>1</kbd></button>
-        <button class="btn" data-act="buzz" data-t="1">${esc(S.teams[1].name)} buzzed <kbd>2</kbd></button>
-        <button class="btn" data-act="skip">Nobody buzzes — show the lie</button>`;
+      msg = 'Buzzers are live — waiting for a team to buzz in…';
+      ctl = buzzBtns() + `<button class="btn" data-act="skip">Nobody buzzes — show the lie</button>`;
+    } else if (p === 'reopen') {
+      msg = `${nm(r.first)} was wrong. Buzzers are live again — any other team may steal.`;
+      ctl = buzzBtns() + `<button class="btn" data-act="skip">Nobody steals — show the lie</button>`;
     } else if (p === 'answering') {
       msg = `${nm(r.active)} buzzed first. Click the statement they choose. <span id="optimer"></span>`;
       ctl = `<button class="btn" data-act="noanswer">No answer / out of time (−${r.value}) <kbd>X</kbd></button>`;
     } else if (p === 'steal') {
-      msg = `${nm(r.first)} was wrong. ${nm(r.active)} may steal — click their choice. <span id="optimer"></span>`;
-      ctl = `<button class="btn" data-act="pass">They pass (no penalty) <kbd>P</kbd></button>
+      msg = `${nm(r.first)} was wrong. ${nm(r.active)} ${N() > 2 ? 'buzzed in to steal' : 'may steal'} — click their choice. <span id="optimer"></span>`;
+      ctl = (N() > 2 ? '' : `<button class="btn" data-act="pass">They pass (no penalty) <kbd>P</kbd></button>`) + `
         <button class="btn" data-act="noanswer">No answer (−${r.value}) <kbd>X</kbd></button>`;
     } else if (p === 'result') {
-      const last = g.idx + 1 >= g.ids.length, tied = S.teams[0].score === S.teams[1].score;
+      const last = g.idx + 1 >= g.ids.length, tied = TTL.leaders(S).length > 1;
       msg = r.winner != null ? `${nm(r.winner)} found the lie (+${r.value}).` : 'Nobody found the lie. It is showing on the screen.';
       const what = !last ? 'Next round' : (S.settings.tiebreak && tied ? 'Tied — go to tiebreaker' : 'Finish game');
       ctl = `<button class="btn big primary" data-act="next">${what} <kbd>Space</kbd></button>`;
     } else if (p === 'final') {
-      const [a, b] = S.teams;
-      msg = a.score === b.score ? 'Game over — it is a tie.' : `Game over — ${nm(a.score > b.score ? 0 : 1)} wins!`;
+      const L = TTL.leaders(S);
+      msg = L.length > 1 ? `Game over — ${L.map(nm).join(' and ')} tied.` : `Game over — ${nm(L[0])} wins!`;
       ctl = startCtl('New game');
     }
     $('#rlabel').textContent = label;
@@ -254,10 +274,7 @@
 
   /* ── settings ── */
   const setMap = {
-    t0name: [() => S.teams[0].name, v => { S.teams[0].name = v || 'Team 1'; }],
-    t1name: [() => S.teams[1].name, v => { S.teams[1].name = v || 'Team 2'; }],
-    t0color: [() => S.teams[0].color, v => { S.teams[0].color = v; }],
-    t1color: [() => S.teams[1].color, v => { S.teams[1].color = v; }],
+    teams: [() => S.settings.teams, v => { S.settings.teams = Math.max(2, Math.min(10, Math.round(+v) || 2)); fixKeys(); }],
     rounds: [() => S.settings.rounds, v => { S.settings.rounds = Math.max(1, Math.min(50, +v || 10)); }],
     timer: [() => S.settings.timer, v => { S.settings.timer = Math.max(0, +v || 0); }],
     stealTimer: [() => S.settings.stealTimer, v => { S.settings.stealTimer = Math.max(0, +v || 0); }],
@@ -265,7 +282,21 @@
     tiebreak: [() => S.settings.tiebreak, v => { S.settings.tiebreak = v; }],
     sound: [() => S.settings.sound, v => { S.settings.sound = v; }]
   };
+  /* A team that just joined must not share a buzzer key with a team already playing. */
+  function fixKeys() {
+    playing().forEach((t, i) => {
+      const used = playing().slice(0, i).map(x => x.key);
+      if (!t.key || used.includes(t.key)) t.key = '1234567890'.split('').find(k => !used.includes(k));
+    });
+  }
   function fillSettings() {
+    const busy = !['idle', 'final'].includes(S.phase);
+    $('[data-set="teams"]').disabled = busy;
+    $('#teamsNote').textContent = busy ? ' — end the current game to change this' : '';
+    $('#teamRows').innerHTML = playing().map((t, i) => `<div class="row three">
+      <label>Team ${i + 1} name<input type="text" data-team="${i}" data-f="name" value="${esc(t.name)}"></label>
+      <label>Color<input type="color" data-team="${i}" data-f="color" value="${esc(t.color)}"></label>
+      <label>Buzzer key<input type="text" maxlength="1" data-team="${i}" data-f="key" value="${esc(t.key)}"></label></div>`).join('');
     document.querySelectorAll('[data-set]').forEach(el => {
       const v = setMap[el.dataset.set][0]();
       if (el.type === 'checkbox') el.checked = !!v; else el.value = v;
@@ -273,8 +304,26 @@
   }
   $('#setForm').addEventListener('change', e => {
     const el = e.target, k = el.dataset && el.dataset.set;
+    if (el.dataset && el.dataset.team != null) {
+      const i = +el.dataset.team, f = el.dataset.f;
+      let v = el.value.trim();
+      if (f === 'name') v = v || D.teams[i].name;
+      if (f === 'key') {
+        v = v.toLowerCase().slice(0, 1);
+        const clash = playing().findIndex((t, j) => j !== i && t.key === v);
+        if (!v || RESERVED.includes(v) || clash >= 0) {
+          alert(!v ? 'Type the one key this team\'s buzzer sends.' : clash >= 0 ? `${S.teams[clash].name} already uses that key.` :
+            'That key is already used to run the game (Space, A–D, X, P, Z, F). Pick another.');
+          fillSettings(); return;
+        }
+      }
+      commit(() => { S.teams[i][f] = v; }, false);
+      return;
+    }
     if (!k) return;
+    if (k === 'teams' && !['idle', 'final'].includes(S.phase)) { fillSettings(); return; }
     commit(() => setMap[k][1](el.type === 'checkbox' ? el.checked : el.value.trim()), false);
+    if (k === 'teams') fillSettings();
   });
 
   /* ── round bank editor ── */
@@ -348,10 +397,11 @@
     if (a === 'pick') return A.pick(+el.dataset.i);
     if (A[a]) A[a]();
   });
-  function key(k) {
-    if (k === '1') A.buzz(0);
-    else if (k === '2') A.buzz(1);
-    else if (k === ' ') A.primary();
+  function key(k, buzzOnly) {
+    const bz = playing().findIndex(t => t.key === k);
+    if (bz >= 0) { A.buzz(bz); return; }
+    if (buzzOnly) return;
+    if (k === ' ') A.primary();
     else if ('abcd'.includes(k) && k.length === 1) A.pick('abcd'.indexOf(k));
     else if (k === 'x') A.noanswer();
     else if (k === 'p') A.pass();
@@ -371,8 +421,7 @@
     const m = e.data || {};
     if (m.type === 'hello') { lastPing = Date.now(); push(); }
     else if (m.type === 'ping') lastPing = Date.now();
-    else if (m.type === 'buzz') A.buzz(m.team);
-    else if (m.type === 'key' && !document.querySelector('dialog[open]')) key(m.key);
+    else if (m.type === 'key') key(m.key, !!document.querySelector('dialog[open]'));
   };
 
   push();

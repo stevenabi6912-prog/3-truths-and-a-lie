@@ -14,7 +14,16 @@ body.display { background: radial-gradient(120% 90% at 50% 0%, #2a3478 0%, #1117
 .tn { font: 700 2.1vw system-ui, sans-serif; letter-spacing: .03em; text-transform: uppercase; max-width: 22vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ts { font: 800 4vw system-ui, sans-serif; min-width: 3ch; text-align: center; font-variant-numeric: tabular-nums; }
 .team.on { background: var(--c); box-shadow: 0 0 3.5vw var(--c); transform: scale(1.06); }
+.team.out { opacity: .3; }
 .mid { text-align: center; }
+.bar.many { display: flex; flex-direction: column; align-items: stretch; gap: 1vh; }
+.bar.many .mid { display: flex; align-items: baseline; justify-content: space-between; gap: 2vw; }
+.bar.many .logo { font-size: 2.2vw; }
+.strip { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: .7vw; }
+.strip .team { flex-direction: column; justify-self: stretch; gap: 0; min-width: 0; padding: .4vh .4vw; border-width: .25vw; border-radius: .9vw; }
+.strip .tn { max-width: 100%; font-size: min(1.9vw, 13vw / var(--n)); }
+.strip .ts { font-size: min(3.4vw, 27vw / var(--n)); line-height: 1.1; }
+.strip .team.on { transform: scale(1.08); z-index: 1; }
 .logo { font-size: 2.7vw; font-weight: 700; color: #f6c85a; letter-spacing: .02em; }
 .logo i { font-weight: 400; color: #fff; opacity: .85; }
 .rlabel { font: 600 1.35vw system-ui, sans-serif; letter-spacing: .28em; text-transform: uppercase; opacity: .85; margin-top: .3vh; }
@@ -59,6 +68,9 @@ body.display { background: radial-gradient(120% 90% at 50% 0%, #2a3478 0%, #1117
 .final h1 { margin: 0; font-size: 9vw; line-height: 1.05; color: var(--c); text-shadow: 0 0 5vw var(--c); }
 .final .fs { display: flex; gap: 6vw; font: 700 3.2vw system-ui, sans-serif; }
 .final .fs b { display: block; font-size: 6vw; }
+.final.tie h1 { font-size: min(9vw, 30vw / var(--n) + 3vw); }
+.bar.many ~ .final .fs { display: grid; grid-template-columns: repeat(var(--cols), auto); gap: 2vh 4vw; font-size: min(3.2vw, 2.4vw + 2vw / var(--n)); }
+.bar.many ~ .final .fs b { font-size: 1.8em; }
 .confetti { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
 .confetti i { position: absolute; top: -4vh; width: 1vw; height: 2.2vh; animation: fall linear infinite; }
 @keyframes fall { to { transform: translateY(110vh) rotate(720deg); } }
@@ -86,6 +98,10 @@ body.op { background: #0f1424; color: #e8ebf5; }
 .tscore { font-size: 38px; font-weight: 800; font-variant-numeric: tabular-nums; }
 .tadj { display: flex; flex-direction: column; gap: 4px; }
 .tadj .btn { padding: 3px 10px; font-size: 13px; }
+#scores.many { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; }
+.many .tcard { flex-wrap: wrap; gap: 4px 10px; padding: 8px 12px; border-left-width: 8px; }
+.many .tname { flex-basis: 100%; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.many .tscore { flex: 1; font-size: 28px; }
 #panel { background: #1b2338; border-radius: 14px; padding: 16px 18px; }
 #panel h2 { margin: 0 0 4px; font-size: 14px; letter-spacing: .12em; text-transform: uppercase; opacity: .7; }
 #msg { font-size: 22px; font-weight: 700; margin: 4px 0 12px; display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
@@ -105,7 +121,7 @@ body.op { background: #0f1424; color: #e8ebf5; }
 .it:disabled { cursor: default; }
 .it.elim { opacity: .4; text-decoration: line-through; }
 .hints { font-size: 13px; opacity: .7; display: flex; gap: 16px; flex-wrap: wrap; }
-dialog { border: 1px solid #36405f; border-radius: 14px; background: #161c30; color: #e8ebf5; padding: 18px 20px; max-width: 96vw; }
+dialog { border: 1px solid #36405f; border-radius: 14px; background: #161c30; color: #e8ebf5; padding: 18px 20px; max-width: 96vw; max-height: 92vh; overflow: auto; }
 dialog::backdrop { background: rgba(0,0,0,.6); }
 dialog h3 { margin: 0 0 12px; }
 .form { display: grid; gap: 10px; }
@@ -114,6 +130,9 @@ dialog h3 { margin: 0 0 12px; }
 .form textarea { min-height: 52px; resize: vertical; }
 .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 .row.two { display: grid; grid-template-columns: 1fr 70px; }
+.row.three { display: grid; grid-template-columns: 1fr 60px 84px; align-items: end; }
+.row.three input[type=color] { width: 100%; height: 34px; padding: 0; border: 1px solid #36405f; border-radius: 8px; background: none; }
+input:disabled { opacity: .5; }
 .chk { display: flex !important; grid-template-columns: none; align-items: center; gap: 8px; }
 #bankDlg { width: 1040px; }
 .bank { display: grid; grid-template-columns: 340px 1fr; gap: 16px; height: 68vh; }

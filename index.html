@@ -28,7 +28,7 @@
 
   <div class="hints">
     <span><kbd>Space</kbd> reveal / next</span>
-    <span><kbd>1</kbd> <kbd>2</kbd> buzzers</span>
+    <span id="bzhint"></span>
     <span><kbd>A</kbd>–<kbd>D</kbd> team's answer</span>
     <span><kbd>X</kbd> no answer</span>
     <span><kbd>P</kbd> pass</span>
@@ -42,8 +42,8 @@
 <dialog id="settingsDlg">
   <h3>Settings</h3>
   <div class="form" id="setForm">
-    <div class="row two"><label>Team 1 name<input type="text" data-set="t0name"></label><label>Color<input type="color" data-set="t0color"></label></div>
-    <div class="row two"><label>Team 2 name<input type="text" data-set="t1name"></label><label>Color<input type="color" data-set="t1color"></label></div>
+    <label><span>Number of teams (2 to 10)<span id="teamsNote"></span></span><input type="number" min="2" max="10" data-set="teams"></label>
+    <div class="form" id="teamRows"></div>
     <label>Rounds per game (changing this renumbers the games)<input type="number" min="1" max="50" data-set="rounds"></label>
     <label>Seconds to answer after buzzing in<input type="number" min="0" max="60" data-set="timer"></label>
     <label>Seconds for the second team (0 = no timer)<input type="number" min="0" max="60" data-set="stealTimer"></label>
