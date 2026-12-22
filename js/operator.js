@@ -35,9 +35,9 @@
      game N always plays the same rounds, so playing the games in order never
      repeats one. Ten rounds are held back for tiebreakers and substitutes. */
   const RESERVE = 10;
-  function seeded(n) {
-    let s = 20261220;
-    const a = Array.from({ length: n }, (_, i) => i + 1);
+  function seeded(a, s) {
+    a = a.slice();
+    const n = a.length;
     const rnd = () => {
       s = (s + 0x6D2B79F5) | 0;
       let t = Math.imul(s ^ (s >>> 15), 1 | s);
@@ -47,8 +47,20 @@
     for (let i = n - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
     return a;
   }
+  /* Deeds and sayings are shuffled separately and then dealt out evenly, so every
+     game has its share of things Jesus did (about four rounds in ten). */
+  function dealt() {
+    const all = (window.TTL_ROUNDS || []).map((r, i) => i + 1), isDeed = id => (window.TTL_DEEDS || []).includes(id);
+    const d = seeded(all.filter(isDeed), 20261222), s = seeded(all.filter(id => !isDeed(id)), 20261220);
+    const T = all.length, D = d.length, out = [];
+    for (let i = 0; i < T; i++) {
+      const wantDeed = Math.floor((i + 1) * D / T) > Math.floor(i * D / T);
+      out.push(wantDeed ? d.shift() : s.shift());
+    }
+    return out;
+  }
   function deck() {
-    const order = seeded((window.TTL_ROUNDS || []).length), b = TTL.bankStore();
+    const order = dealt(), b = TTL.bankStore();
     return { reserve: order.slice(0, RESERVE), main: order.slice(RESERVE).concat(b.custom.map(r => r.id)), off: b.off };
   }
   function gameCount() { return Math.max(1, Math.ceil(deck().main.length / S.settings.rounds)); }

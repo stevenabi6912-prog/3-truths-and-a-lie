@@ -36,7 +36,7 @@ const TTL = {
     return t.map((x, i) => i).filter(i => t[i].score === top);
   },
 
-  /* Round bank = the 200 built-in rounds, with any edits, plus custom rounds. */
+  /* Round bank = the built-in rounds, with any edits, plus custom rounds. */
   bankStore() {
     const b = this.get(this.K.bank, {});
     return { edits: b.edits || {}, custom: b.custom || [], off: b.off || [] };
