@@ -11,14 +11,21 @@
   const playing = () => TTL.playing(S);
   const tried = () => (S.round && S.round.tried) || [];
   /* In a tiebreaker only the teams tied for the lead may buzz. */
-  const canBuzz = t => t >= 0 && t < N() && !tried().includes(t) && !(S.game && S.game.tiebreak && S.game.tb && !S.game.tb.includes(t));
+  const canBuzz = t => t >= 0 && t < N() && !tried().includes(t) && !((S.round && S.round.queue || []).includes(t)) && !(S.game && S.game.tiebreak && S.game.tb && !S.game.tb.includes(t));
   const RESERVED = [' ', 'a', 'b', 'c', 'd', 'x', 'p', 'z', 'f'];
+  let conns = [], peer = null, roomId = '';
+  const lit = new Set();   /* teams lit on the buzzer test screen */
+  const testOpen = () => !!document.querySelector('#testDlg[open]');
+  const keyTeam = k => playing().findIndex(t => t.key === k);
+  /* Every buzz (keyboard, display, or phone) goes through here. */
+  function buzzFrom(t) { if (testOpen()) { lit.add(t); renderTest(); } else A.buzz(t); }
   if (!S.fx) S.fx = { id: 0, name: '' };
   const hist = [];
   let lastPing = 0;
 
   /* ── state plumbing ── */
-  function push() { TTL.set(TTL.K.state, S); TTL.chan.postMessage({ type: 'state', state: S }); }
+  function push() { TTL.set(TTL.K.state, S); TTL.chan.postMessage({ type: 'state', state: S }); sendPhones(); }
+  function sendPhones() { conns.forEach(c => { if (c.open) c.send({ type: 'state', state: S }); }); }
   function commit(fn, undoable) {
     if (undoable !== false) { hist.push(JSON.stringify(S)); if (hist.length > 60) hist.shift(); }
     fn(); S.seq++; push(); render();
@@ -90,7 +97,7 @@
     const isFinal = !g.tiebreak && g.idx === g.total - 1;
     S.round = {
       id: r.id, items, value: (S.settings.doubleFinal && isFinal && g.total > 1) ? 200 : 100,
-      eliminated: [], active: null, first: null, tried: [], timerEnds: null, timerLen: 0, winner: null
+      eliminated: [], active: null, first: null, tried: [], queue: [], timerEnds: null, timerLen: 0, winner: null
     };
     S.phase = 'ready';
   }
@@ -98,11 +105,22 @@
     S.round.timerLen = sec;
     S.round.timerEnds = sec > 0 ? Date.now() + sec * 1000 : null;
   }
+  /* Two teams: a miss passes the question to the other team once, then ends the round.
+     Three or more: the next team in line steals; otherwise the buzzers reopen for teams
+     that have not had a go, until someone finds the lie or every team has tried. */
   function miss() {
     const r = S.round;
-    if (S.phase === 'answering' && N() === 2) { S.phase = 'steal'; r.active = 1 - r.first; r.tried = [0, 1]; setTimer(S.settings.stealTimer); }
-    else if (S.phase === 'answering') { S.phase = 'reopen'; r.active = null; r.timerEnds = null; } /* 3+ teams: the rest buzz to steal */
-    else { S.phase = 'result'; r.active = null; r.timerEnds = null; }
+    if (N() === 2) {
+      if (S.phase === 'answering') { S.phase = 'steal'; r.active = 1 - r.first; r.tried = [0, 1]; setTimer(S.settings.stealTimer); }
+      else { S.phase = 'result'; r.active = null; r.timerEnds = null; }
+    } else {
+      const next = (r.queue || []).shift();
+      const open = playing().some((t, i) => !tried().includes(i) && !(r.queue || []).includes(i) &&
+        !(S.game.tiebreak && S.game.tb && !S.game.tb.includes(i)));
+      if (next != null) { S.phase = 'steal'; r.active = next; r.tried = tried().concat(next); setTimer(S.settings.stealTimer); }
+      else if (open) { S.phase = 'reopen'; r.active = null; r.timerEnds = null; }
+      else { S.phase = 'result'; r.active = null; r.timerEnds = null; }
+    }
     fx('wrong');
   }
 
@@ -133,6 +151,8 @@
         commit(() => { S.phase = 'answering'; S.round.active = t; S.round.first = t; S.round.tried = [t]; setTimer(S.settings.timer); fx('buzz' + t); });
       } else if (S.phase === 'reopen') {
         commit(() => { S.phase = 'steal'; S.round.active = t; S.round.tried = tried().concat(t); setTimer(S.settings.stealTimer); fx('buzz' + t); });
+      } else if ((S.phase === 'answering' || S.phase === 'steal') && N() > 2) {
+        commit(() => { S.round.queue = (S.round.queue || []).concat(t); fx('buzz' + t); });
       }
     },
     pick(i) {
@@ -193,6 +213,11 @@
       a.href = URL.createObjectURL(blob); a.download = '3-truths-round-bank.json'; a.click();
     },
     bimport() { $('#bfile').click(); },
+    testBuzz() { lit.clear(); renderTest(); $('#testDlg').showModal(); },
+    closeTest() { $('#testDlg').close(); },
+    testReset() { lit.clear(); renderTest(); },
+    phones() { startPeer(); phoneStatus(); $('#phoneDlg').showModal(); },
+    closePhones() { $('#phoneDlg').close(); },
     primary() { if (S.phase === 'ready') A.reveal(); else if (S.phase === 'result') A.next(); }
   };
 
@@ -238,12 +263,14 @@
       msg = `${nm(r.first)} was wrong. Buzzers are live again — any other team may steal.`;
       ctl = buzzBtns() + `<button class="btn" data-act="skip">Nobody steals — show the lie</button>`;
     } else if (p === 'answering') {
-      msg = `${nm(r.active)} buzzed first. Click the statement they choose. <span id="optimer"></span>`;
-      ctl = `<button class="btn" data-act="noanswer">No answer / out of time (−${r.value}) <kbd>X</kbd></button>`;
+      const q = r.queue || [];
+      msg = `${nm(r.active)} buzzed first. Click the statement they choose.${q.length ? ` Next in line: ${q.map(nm).join(', ')}.` : ''} <span id="optimer"></span>`;
+      ctl = `<button class="btn" data-act="noanswer">No answer / out of time (−${r.value}) <kbd>X</kbd></button>` + (N() > 2 ? buzzBtns() : '');
     } else if (p === 'steal') {
-      msg = `${nm(r.first)} was wrong. ${nm(r.active)} ${N() > 2 ? 'buzzed in to steal' : 'may steal'} — click their choice. <span id="optimer"></span>`;
-      ctl = (N() > 2 ? '' : `<button class="btn" data-act="pass">They pass (no penalty) <kbd>P</kbd></button>`) + `
-        <button class="btn" data-act="noanswer">No answer (−${r.value}) <kbd>X</kbd></button>`;
+      const q = r.queue || [];
+      msg = `${nm(r.first)} was wrong. ${nm(r.active)} ${N() > 2 ? 'buzzed in to steal' : 'may steal'} — click their choice.${q.length ? ` Next in line: ${q.map(nm).join(', ')}.` : ''} <span id="optimer"></span>`;
+      ctl = (N() > 2 ? '' : `<button class="btn" data-act="pass">They pass (no penalty) <kbd>P</kbd></button>`) +
+        `<button class="btn" data-act="noanswer">No answer (−${r.value}) <kbd>X</kbd></button>` + (N() > 2 ? buzzBtns() : '');
     } else if (p === 'result') {
       const last = g.idx + 1 >= g.ids.length, tied = TTL.leaders(S).length > 1;
       msg = r.winner != null ? `${nm(r.winner)} found the lie (+${r.value}).` : 'Nobody found the lie. It is showing on the screen.';
@@ -284,6 +311,37 @@
   }
   setInterval(tick, 200);
 
+  /* ── buzzer test ── */
+  function renderTest() {
+    $('#testList').innerHTML = playing().map((t, i) =>
+      `<div class="tl${lit.has(i) ? ' lit' : ''}" style="--c:${esc(t.color)}">${esc(t.name)} <kbd>${esc(t.key)}</kbd></div>`).join('');
+  }
+
+  /* ── phone buzzers (PeerJS: phones connect straight to this screen) ── */
+  function startPeer() {
+    if (peer) return;
+    roomId = 'ttl3-' + Math.random().toString(36).slice(2, 8);
+    peer = new Peer(roomId);
+    peer.on('open', () => phoneStatus());
+    peer.on('error', err => { $('#pstat').textContent = 'Phone link problem: ' + err.type; });
+    peer.on('connection', c => {
+      c.on('open', () => { conns.push(c); c.send({ type: 'state', state: S }); phoneStatus(); });
+      c.on('data', d => { if (d && d.type === 'buzz') buzzFrom(+d.team); });
+      c.on('close', () => { conns = conns.filter(x => x !== c); phoneStatus(); });
+    });
+  }
+  function phoneStatus() {
+    if (!roomId) return;
+    const url = new URL('buzz.html#' + roomId, location.href).href;
+    if ($('#purl').textContent !== url) {
+      const qr = qrcode(0, 'M'); qr.addData(url); qr.make();
+      $('#qr').innerHTML = qr.createSvgTag({ cellSize: 6, margin: 2 });
+      $('#purl').textContent = url;
+    }
+    const n = conns.filter(c => c.open).length;
+    $('#pstat').textContent = !peer || !peer.open ? 'Starting…' : `${n} phone${n === 1 ? '' : 's'} connected`;
+  }
+
   /* ── settings ── */
   const setMap = {
     teams: [() => S.settings.teams, v => { S.settings.teams = Math.max(2, Math.min(10, Math.round(+v) || 2)); fixKeys(); }],
@@ -292,7 +350,9 @@
     stealTimer: [() => S.settings.stealTimer, v => { S.settings.stealTimer = Math.max(0, +v || 0); }],
     doubleFinal: [() => S.settings.doubleFinal, v => { S.settings.doubleFinal = v; }],
     tiebreak: [() => S.settings.tiebreak, v => { S.settings.tiebreak = v; }],
-    sound: [() => S.settings.sound, v => { S.settings.sound = v; }]
+    sound: [() => S.settings.sound, v => { S.settings.sound = v; }],
+    brand: [() => S.settings.brand, v => { S.settings.brand = v; }],
+    theme: [() => S.settings.theme, v => { S.settings.theme = v; }]
   };
   /* A team that just joined must not share a buzzer key with a team already playing. */
   function fixKeys() {
@@ -411,7 +471,7 @@
   });
   function key(k, buzzOnly) {
     const bz = playing().findIndex(t => t.key === k);
-    if (bz >= 0) { A.buzz(bz); return; }
+    if (bz >= 0) { buzzFrom(bz); return; }
     if (buzzOnly) return;
     if (k === ' ') A.primary();
     else if ('abcd'.includes(k) && k.length === 1) A.pick('abcd'.indexOf(k));
@@ -420,7 +480,9 @@
     else if (k === 'z') A.undo();
   }
   document.addEventListener('keydown', e => {
-    if (document.querySelector('dialog[open]') || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (testOpen()) { if (!e.repeat) { const bz = keyTeam(e.key.toLowerCase()); if (bz >= 0) buzzFrom(bz); } return; }
+    if (document.querySelector('dialog[open]')) return;
     if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
     const k = e.key.toLowerCase();
     if (k === ' ') e.preventDefault();

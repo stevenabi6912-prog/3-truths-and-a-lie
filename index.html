@@ -13,6 +13,8 @@
     <span id="conn">Presentation screen not open</span>
     <button class="btn primary" data-act="display">Open presentation screen</button>
     <button class="btn" data-act="bank">Round bank</button>
+    <button class="btn" data-act="testBuzz">Test buzzers</button>
+    <button class="btn" data-act="phones">Phone buzzers</button>
     <button class="btn" data-act="settings">Settings</button>
   </div>
 
@@ -50,8 +52,24 @@
     <label class="chk"><input type="checkbox" data-set="doubleFinal"> Final round is worth double (±200)</label>
     <label class="chk"><input type="checkbox" data-set="tiebreak"> Sudden-death tiebreaker if tied</label>
     <label class="chk"><input type="checkbox" data-set="sound"> Sound effects on the presentation screen</label>
+    <label>Church or event name (shown on the title screen)<input type="text" data-set="brand" placeholder="optional"></label>
+    <label>Screen color<select data-set="theme"><option value="navy">Navy</option><option value="maroon">Maroon</option></select></label>
     <div class="row" style="justify-content:flex-end"><button class="btn primary" data-act="closeSettings">Done</button></div>
   </div>
+</dialog>
+
+<dialog id="testDlg">
+  <h3>Buzzer test</h3>
+  <p class="hint">Press each team's buzzer, or tap a team on a phone. Its box lights up. Nothing in the game changes.</p>
+  <div class="testlist" id="testList"></div>
+  <div class="row" style="justify-content:space-between;margin-top:14px"><button class="btn" data-act="testReset">Clear</button><button class="btn primary" data-act="closeTest">Done</button></div>
+</dialog>
+
+<dialog id="phoneDlg">
+  <h3>Phone buzzers</h3>
+  <p class="hint">Teams scan this code, or open the link, on a phone. When the buzzers are live, a team taps its own button. Phones need internet; the presentation screen does not.</p>
+  <div class="phonewrap"><div id="qr"></div><div><div id="purl" class="mono"></div><div id="pstat"></div></div></div>
+  <div class="row" style="justify-content:flex-end;margin-top:14px"><button class="btn primary" data-act="closePhones">Done</button></div>
 </dialog>
 
 <dialog id="bankDlg">
@@ -78,6 +96,8 @@
 <script src="data/rounds-3.js"></script>
 <script src="data/rounds-4.js"></script>
 <script src="data/rounds-5.js"></script>
+<script src="js/vendor/peerjs.min.js"></script>
+<script src="js/vendor/qrcode.js"></script>
 <script src="js/operator.js"></script>
 </body>
 </html>

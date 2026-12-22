@@ -6,11 +6,31 @@
   let S = null, lastFx = null, timeFired = null, lastTick = null;
 
   const teams = () => TTL.playing(S);
+  const shownScore = [];
   function teamBox(i) {
     const t = S.teams[i], on = S.round && S.round.active === i, g = S.game;
     const out = S.phase !== 'final' && g && g.tiebreak && g.tb && !g.tb.includes(i);
-    return `<div class="team t${i}${on ? ' on' : ''}${out ? ' out' : ''}" style="--c:${esc(t.color)}">
-      <div class="tn">${esc(t.name)}</div><div class="ts">${t.score}</div></div>`;
+    const top = Math.max(...teams().map(x => x.score));
+    const lead = S.phase !== 'idle' && t.score > 0 && t.score === top;   /* the crown */
+    return `<div class="team t${i}${on ? ' on' : ''}${out ? ' out' : ''}${lead ? ' lead' : ''}" style="--c:${esc(t.color)}">
+      <div class="tn">${esc(t.name)}</div><div class="ts" data-i="${i}" data-v="${t.score}">${t.score}</div></div>`;
+  }
+
+  /* Scores count up or down to their new value when they change. */
+  function countUp() {
+    app.querySelectorAll('.ts[data-i]').forEach(el => {
+      const i = +el.dataset.i, to = +el.dataset.v, from = shownScore[i] == null ? to : shownScore[i];
+      shownScore[i] = to;
+      if (from === to) return;
+      el.classList.add('bump');
+      const t0 = performance.now();
+      const step = now => {
+        const k = Math.min(1, (now - t0) / 700);
+        el.textContent = Math.round(from + (to - from) * k);
+        if (k < 1) requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+    });
   }
 
   function roundLabel() {
@@ -27,8 +47,9 @@
     if (p === 'ready') return `<footer class="status">Get ready…</footer>`;
     if (p === 'open') return `<footer class="status live">Which one is the lie? Buzz in!</footer>`;
     if (p === 'reopen') return `<footer class="status live">${esc(S.teams[r.first].name)} was wrong — buzz in to steal!</footer>`;
-    if (p === 'answering') return `<footer ${tm(r.active)}><span>${esc(S.teams[r.active].name)} — which is the lie?</span><span id="timer"></span></footer>`;
-    if (p === 'steal') return `<footer ${tm(r.active)}><span>${esc(S.teams[r.active].name)} — your chance to steal!</span><span id="timer"></span></footer>`;
+    const nxt = r && r.queue && r.queue.length ? ` <small>Next in line: ${r.queue.map(i => esc(S.teams[i].name)).join(', ')}</small>` : '';
+    if (p === 'answering') return `<footer ${tm(r.active)}><span>${esc(S.teams[r.active].name)} — which is the lie?${nxt}</span><span id="timer"></span></footer>`;
+    if (p === 'steal') return `<footer ${tm(r.active)}><span>${esc(S.teams[r.active].name)} — your chance to steal!${nxt}</span><span id="timer"></span></footer>`;
     if (p === 'result') {
       if (r.winner != null) return `<footer ${tm(r.winner)}>${esc(S.teams[r.winner].name)} found the lie! +${r.value}</footer>`;
       return `<footer class="status">Nobody found the lie.</footer>`;
@@ -60,8 +81,10 @@
   }
 
   function render(fxName) {
+    document.body.className = 'display th-' + ((S && S.settings.theme) || 'navy');
     if (!S || S.phase === 'idle') {
-      app.innerHTML = `<section class="splash"><h1>3 Truths <i>and a</i> Lie</h1>
+      const brand = S && S.settings.brand;
+      app.innerHTML = `<section class="splash">${brand ? `<p class="brand">${esc(brand)}</p>` : ''}<h1>3 Truths <i>and a</i> Lie</h1>
         <p>Three things Jesus said or did. One that Scripture never records. Can you find the lie?</p></section>`;
       return;
     }
@@ -121,6 +144,7 @@
     else if (lastFx === null && S.round && S.round.timerEnds) timeFired = S.round.timerEnds;
     lastFx = S.fx.id;
     render(fxName);
+    countUp();
   }
 
   TTL.chan.onmessage = e => { if (e.data && e.data.type === 'state') apply(e.data.state); };

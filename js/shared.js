@@ -21,7 +21,7 @@ const TTL = {
          key = what that team's buzzer types (the tenth sends 0). */
       teams: ['#2f6fed', '#e0352b', '#2e9e5b', '#f08c1a', '#8e4fd6', '#14a3a8', '#e24a9b', '#c99a06', '#9a6a3c', '#7d8799']
         .map((color, i) => ({ name: 'Team ' + (i + 1), color, score: 0, key: String((i + 1) % 10) })),
-      settings: { teams: 2, rounds: 10, timer: 5, stealTimer: 0, doubleFinal: true, tiebreak: true, sound: true },
+      settings: { brand: '', theme: 'navy', teams: 2, rounds: 10, timer: 5, stealTimer: 0, doubleFinal: true, tiebreak: true, sound: true },
       game: null,
       round: null,
       fx: { id: 0, name: '' },
