@@ -40,9 +40,10 @@ body.display { background: radial-gradient(120% 90% at 50% 0%, #2a3478 0%, #1117
 .card.elim::after { content: "✘"; position: absolute; right: 1.6vw; top: 50%; transform: translateY(-50%); font: 800 8vw system-ui, sans-serif; color: #c0262d; }
 .card.truth { border-color: #2e9e5b; }
 .card.truth .cfoot { color: #1c7440; }
-.card.lie { background: linear-gradient(#ffeeeb, #ffc6bd); border-color: #d92d20; box-shadow: 0 0 4.5vw rgba(217,45,32,.75); }
-.card.lie .badge { background: #b42318; color: #fff; }
-.card.lie .cfoot { color: #a3160c; }
+.card.lie { background: linear-gradient(#fff6d6, #f6c85a); border-color: #f6c85a; box-shadow: 0 0 4.5vw rgba(246,200,90,.85); }
+.card.lie .badge { background: #1b1606; color: #f6c85a; }
+.card.lie .cfoot { color: #5c4300; }
+.cfoot b { font-size: 1.25em; letter-spacing: .06em; }
 .fx-reveal .card { animation: dealin .55s both; }
 .fx-reveal .card:nth-child(2) { animation-delay: .1s; }
 .fx-reveal .card:nth-child(3) { animation-delay: .2s; }
@@ -114,8 +115,9 @@ body.op { background: #0f1424; color: #e8ebf5; }
 .it .l { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; font-size: 20px; background: #0f1424; }
 .it .t { font-size: 17px; line-height: 1.3; }
 .it .m { display: block; margin-top: 4px; font-size: 13px; font-weight: 600; color: #79e0a2; }
-.it.lie { border-color: #b42318; }
-.it.lie .m { color: #ff9d94; }
+.it.lie { border-color: #f6c85a; box-shadow: 0 0 14px rgba(246,200,90,.45); }
+.it.lie .m { color: #f6c85a; }
+.it.lie .l { background: #f6c85a; color: #1b1606; }
 .it.pick { cursor: pointer; }
 .it.pick:hover { background: #26304d; border-color: #f6c85a; }
 .it:disabled { cursor: default; }

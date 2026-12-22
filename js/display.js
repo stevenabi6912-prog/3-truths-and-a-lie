@@ -65,7 +65,7 @@
       let cls = '', foot = '';
       if (p === 'result') {
         cls = it.lie ? ' lie' : ' truth';
-        foot = it.lie ? `✘ THE LIE — ${esc(it.note || 'Never recorded in Scripture.')}` : `✔ TRUE — ${esc(it.ref || '')}`;
+        foot = it.lie ? `★ <b>THE LIE</b> — ${esc(it.note || 'Never recorded in Scripture.')}` : `✔ <b>TRUE</b> — ${esc(it.ref || '')}`;
       } else if (r.eliminated.includes(i)) cls = ' elim';
       return `<div class="card${cls}"><div class="badge">${L}</div><div class="ctext"><span>${esc(it.text)}</span></div>${foot ? `<div class="cfoot">${foot}</div>` : ''}</div>`;
     }).join('');
